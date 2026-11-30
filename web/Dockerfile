@@ -32,9 +32,10 @@ RUN mkdir -p public/wasm && cp -r node_modules/@mediapipe/tasks-vision/wasm/* pu
 RUN npm run build
 
 # ---- Stage 2: tiny non-root web server ----
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Use -alpine-slim to omit unused XSLT/NJS modules (and libxml2) for a smaller attack surface
+FROM nginxinc/nginx-unprivileged:1.27-alpine-slim
 USER root
-RUN apk update && apk upgrade --no-cache && apk add --no-cache "libxml2>=2.13.9-r2"
+RUN apk update && apk upgrade --no-cache
 USER 101
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
