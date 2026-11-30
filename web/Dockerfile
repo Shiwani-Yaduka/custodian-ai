@@ -33,7 +33,7 @@ RUN npm run build
 
 # ---- Stage 2: tiny non-root web server ----
 # Use -alpine-slim to omit unused XSLT/NJS modules (and libxml2) for a smaller attack surface
-FROM nginxinc/nginx-unprivileged:1.27-alpine-slim
+FROM nginxinc/nginx-unprivileged:1.31-alpine-slim
 USER root
 RUN apk update && apk upgrade --no-cache
 USER 101
