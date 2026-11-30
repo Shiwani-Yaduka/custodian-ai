@@ -31,6 +31,8 @@ spec:
       labels:
         app: capture-detect
     spec:
+      # Disable Kubernetes legacy Docker-link env vars (e.g. CAPTURE_DETECT_PORT=tcp://...) that break Pydantic int parsing
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -106,6 +108,8 @@ spec:
       labels:
         app: risk-engine
     spec:
+      # Disable Kubernetes legacy Docker-link env vars (e.g. CAPTURE_DETECT_PORT=tcp://...) that break Pydantic int parsing
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -181,6 +185,8 @@ spec:
       labels:
         app: investigator
     spec:
+      # Disable Kubernetes legacy Docker-link env vars (e.g. CAPTURE_DETECT_PORT=tcp://...) that break Pydantic int parsing
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -256,6 +262,8 @@ spec:
       labels:
         app: warn-escalate
     spec:
+      # Disable Kubernetes legacy Docker-link env vars (e.g. CAPTURE_DETECT_PORT=tcp://...) that break Pydantic int parsing
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -331,6 +339,8 @@ spec:
       labels:
         app: review-report
     spec:
+      # Disable Kubernetes legacy Docker-link env vars (e.g. CAPTURE_DETECT_PORT=tcp://...) that break Pydantic int parsing
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -424,6 +434,8 @@ spec:
   template:
     spec:
       restartPolicy: OnFailure
+      # Disable Kubernetes legacy Docker-link env vars (e.g. CAPTURE_DETECT_PORT=tcp://...) that break Pydantic int parsing
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
