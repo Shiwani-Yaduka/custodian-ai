@@ -178,6 +178,23 @@ jobs:
       - name: Create the HTTPS address (CloudFront, 5-15 minutes)
         if: ${{ inputs.with_https }}
         run: |
+          # If an earlier teardown left custodian-edge stuck in DELETE_FAILED / ROLLBACK, clean it up before deploying
+          EDGE_STATUS=$(aws cloudformation describe-stacks --stack-name custodian-edge --region "$AWS_REGION" --query "Stacks[0].StackStatus" --output text 2>/dev/null || true)
+          if [ "$EDGE_STATUS" = "DELETE_IN_PROGRESS" ]; then
+            echo "custodian-edge is DELETE_IN_PROGRESS. Waiting..."
+            aws cloudformation wait stack-delete-complete --stack-name custodian-edge --region "$AWS_REGION" 2>/dev/null || true
+            EDGE_STATUS=$(aws cloudformation describe-stacks --stack-name custodian-edge --region "$AWS_REGION" --query "Stacks[0].StackStatus" --output text 2>/dev/null || true)
+          fi
+          if [[ "$EDGE_STATUS" == *"ROLLBACK"* ]] || [[ "$EDGE_STATUS" == *"FAILED"* ]]; then
+            echo "Found custodian-edge in $EDGE_STATUS. Deleting stuck stack..."
+            aws cloudformation delete-stack --stack-name custodian-edge --region "$AWS_REGION" || true
+            if ! aws cloudformation wait stack-delete-complete --stack-name custodian-edge --region "$AWS_REGION" 2>/dev/null; then
+              echo "Retrying custodian-edge deletion while retaining Distribution..."
+              aws cloudformation delete-stack --stack-name custodian-edge --retain-resources Distribution --region "$AWS_REGION"
+              aws cloudformation wait stack-delete-complete --stack-name custodian-edge --region "$AWS_REGION"
+            fi
+          fi
+
           EXPIRES=$(date -u -d '+5 hours' +%Y-%m-%dT%H:%M:%SZ)
           aws cloudformation deploy \
             --stack-name custodian-edge \
