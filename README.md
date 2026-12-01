@@ -1,27 +1,199 @@
-# Custodian AI — Adaptive AI Exam Proctor
+# Custodian AI — Adaptive, Evidence-Based Exam Proctor
 
-> **Adaptive, Evidence-Based Exam Proctoring under Uncertainty.**  
-> Priorities: **Fairness to Students > Privacy > Explainability > Simplicity > Scale.**  
-> Built for: BTech CSE Final Year Project by **Shiwani** (Lovely Professional University).
+> **Fairness to Students > Privacy > Explainability > Simplicity > Scale.**  
+> An adaptive AI exam proctoring platform that treats unexplained behaviour as **probabilistic evidence under uncertainty** — never as instant guilt.  
+> Built by **Shiwani Yaduka** (BTech CSE, Lovely Professional University).
 
----
-
-## 1. What is Custodian AI?
-
-Traditional commercial proctoring tools treat minor anomalies as instant guilt: a student looking away for 3 seconds, a flickering webcam, or a cough triggers an accusation and can terminate an exam.
-
-**Custodian AI** is fundamentally different. It treats anomalies as **probabilistic evidence under uncertainty**:
-- **Continuous Decay:** Anomalies naturally decay over time via an exponential half-life ($H = 240$s). Good behavior restores a student's record to clean.
-- **Sensor Isolation:** Every sensory channel is strictly capped ($K_c = 40.0$) below the first warning threshold ($45.0$). A faulty webcam or microphone can **never** trigger a warning alone.
-- **Bayesian Investigation:** An autonomous investigation agent opens cases upon ambiguous evidence, tests hypotheses (`ordinary`, `technical`, `deliberate`), and runs quiet, non-intrusive probes before applying penalties.
-- **Human-in-the-Loop:** **No student is ever automatically failed or disqualified.** The highest system action is pausing the exam and referring the case to a human faculty educator with corroborated evidence.
-- **Edge Privacy:** Computer vision runs in the student's browser via WebAssembly (WASM). **Zero video frames and zero speech recordings are ever transmitted or stored.**
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Microservices-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-TypeScript%20%2B%20WASM-61DAFB?logo=react&logoColor=black)
+![Kubernetes](https://img.shields.io/badge/AWS%20EKS-Kubernetes-326CE5?logo=kubernetes&logoColor=white)
+![CloudFormation](https://img.shields.io/badge/IaC-AWS%20CloudFormation-FF9900?logo=amazonaws&logoColor=white)
+![Trivy](https://img.shields.io/badge/Security-Trivy%20%2B%20Gitleaks%20%2B%20OIDC-1904DA)
 
 ---
 
-## 2. Quickstart: Run Phase A in 5 Commands
+## Table of Contents
 
-Run directly on your laptop with standard Python 3.11+ and Node 20+ (No Docker or cloud needed):
+1. [Why Custodian AI?](#1-why-custodian-ai)
+2. [Interactive System Architecture](#2-interactive-system-architecture)
+3. [How Bayesian Investigation Works](#3-how-bayesian-investigation-works)
+4. [Risk Tier State Machine](#4-risk-tier-state-machine)
+5. [DevSecOps & AWS EKS Pipeline](#5-devsecops--aws-eks-pipeline)
+6. [Fairness Benchmark Results](#6-fairness-benchmark-results)
+7. [Quickstart (Run Locally in 5 Commands)](#7-quickstart-run-locally-in-5-commands)
+8. [Cloud Deployment & Observability](#8-cloud-deployment--observability)
+9. [Repository Layout & Docs](#9-repository-layout--docs)
+
+---
+
+## 1. Why Custodian AI?
+
+Traditional proctoring tools treat minor anomalies as instant violations: a 3-second glance away, a flickering webcam, or a sibling walking past can falsely flag or terminate an exam.
+
+**Custodian AI** replaces brittle rules with a transparent, multi-stage evidence pipeline:
+- **Edge-Only Privacy:** Computer vision (`MediaPipe Face Landmarker` via WebAssembly) and audio RMS energy (`Web Audio API`) run **inside the student's browser**. **Zero raw video or speech audio ever leaves the device.**
+- **Decaying, Capped Channels:** Every sensor channel is strictly capped (`K_c = 40.0`) below the first warning threshold (`45.0`) and decays exponentially (`H = 240s`). A single noisy webcam or mic can **never** trigger a warning alone.
+- **Bayesian Investigation Agent:** Ambiguous observations are held in escrow while an agent updates posteriors over `H = {ordinary, technical, deliberate}` using Expected Information Gain probes.
+- **No Automatic Failing:** The highest possible system action is pausing the exam (`HELD`) and referring a corroborated, human-readable dossier to a faculty reviewer.
+
+---
+
+## 2. Interactive System Architecture
+
+> *GitHub renders Mermaid diagrams interactively — pan, zoom, and inspect each service boundary.*
+
+```mermaid
+flowchart TD
+    subgraph Browser["Student Browser (web/) — Edge-Only Processing"]
+        Cam["Webcam"] --> MP["MediaPipe Face Landmarker (WASM)"]
+        Mic["Microphone"] --> Audio["Web Audio API (RMS Volume)"]
+        Win["Exam Window (Focus / Visibility)"]
+        MP -->|"3D Pose & Gaze"| Batch["Feature Batcher (5 fps JSON — No Video!)"]
+        Audio --> Batch
+        Win --> Batch
+    end
+
+    Batch -->|"HTTPS via NGINX (:8080)"| GW["web / NGINX Reverse Proxy"]
+
+    subgraph K8s["Kubernetes Namespace: custodian (EKS / Local)"]
+        GW -->|"/api/capture/"| S1["1. capture-detect (:8001)\nBaseline Calibration & Signal Extraction"]
+        GW -->|"/api/risk/"| S2["2. risk-engine (:8002)\nDecay (H=240s), Caps (K=40), Corroboration"]
+        GW -->|"/api/investigator/"| S3["3. investigator (:8003)\nBayesian Agent & EIG Probe Selection"]
+        GW -->|"/api/warn/"| S4["4. warn-escalate (:8004)\n2-Channel Gate & 6s Hysteresis"]
+        GW -->|"/api/review/"| S5["5. review-report (:8005)\nEvidence Ledger, Student & Faculty APIs"]
+        GW -->|"/grafana/"| Graf["Grafana (:3000)\nExam-Day Dashboards"]
+
+        S1 --> S2
+        S2 <-->|"Escrow & Multipliers"| S3
+        S2 --> S4
+        S4 --> S5
+
+        Redis[("Redis (:6379)\nLive Session State")]
+        PG[("PostgreSQL 16 (:5432)\nAppend-Only Evidence Ledger")]
+        Prom["Prometheus (:9090)\nScrapes /metrics"]
+
+        S2 <--> Redis
+        S4 --> PG
+        S5 <--> PG
+        Prom -.->|"Scrape"| S1
+        Prom -.->|"Scrape"| S2
+        Prom -.->|"Scrape"| S3
+        Prom -.->|"Scrape"| S4
+        Prom -.->|"Scrape"| S5
+        Graf -->|"PromQL"| Prom
+    end
+```
+
+---
+
+## 3. How Bayesian Investigation Works
+
+Instead of immediately penalizing ambiguous signals, `risk-engine` escrows suspicious weight and asks `investigator` to run low-intrusion probes:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Student Browser (WASM)
+    participant CD as capture-detect
+    participant RE as risk-engine
+    participant INV as investigator
+    participant WE as warn-escalate
+    participant RR as review-report (Ledger)
+
+    B->>CD: Feature batch {gaze, head_pose, rms, focus}
+    CD->>RE: Observation (signal, confidence, duration)
+    alt Low confidence, recurring, or would raise tier
+        RE->>INV: Escrow weight & open investigation case
+        loop Up to 3 probes (or leading P(h) > 0.70)
+            INV->>INV: Pick probe p* = argmax EIG / (1 + cost)
+            INV->>INV: Bayes update P(h|e) over {ordinary, technical, deliberate}
+        end
+        INV-->>RE: Resolution multiplier (Tech=0, Ordinary=0.15, Inconclusive=0.4, Deliberate=1.0)
+        INV->>RR: Log human-readable reasoning to student-visible ledger
+    end
+    RE->>WE: Total risk R(t) + contributing channels (m)
+    WE->>WE: Check procedural gates (>=2 channels, 6s hysteresis)
+    WE->>RR: Record warning / hold for human faculty review
+```
+
+---
+
+## 4. Risk Tier State Machine
+
+Good behaviour naturally lowers the score via exponential decay (`H = 240s`). Every tier transition requires the score to hold for **6 seconds** (hysteresis) to prevent alert flapping.
+
+```mermaid
+stateDiagram-v2
+    [*] --> CLEAR: Session starts (0-24)
+    CLEAR --> WATCHING: Score 25-44 (internal only)
+    WATCHING --> CLEAR: Exponential decay
+    WATCHING --> WARNED: Score 45-64 AND >=2 channels
+    WARNED --> WATCHING: Decay below 45
+    WARNED --> ELEVATED: Score 65-79 + strong evidence + 2 prior warnings (+10 min)
+    ELEVATED --> WARNED: Decay below 65
+    ELEVATED --> HELD: Score 80-100 + DELIBERATE resolution + 2 seen warnings
+    HELD --> [*]: Exam paused & referred to human teacher (Never auto-fail)
+```
+
+### Core Risk Equations
+- **Observation Weight:** $w_i = b_s \cdot c_i \cdot d_i \cdot r_i$ where $d_i = \text{clamp}\left(\frac{\tau_i - g_s}{f_s - g_s}, 0, 1\right)$ and $r_i = 1 + 0.35 \cdot \min(n - 1, 4)$
+- **Channel Accumulator:** $A_c(t) = \min\left(K_c, \sum_{i \in c} w_i \cdot 2^{-(t - t_i)/H}\right)$ with $K_c = 40 < 45$
+- **Corroborated Total Risk:** $R(t) = \min\left(100, \left[\sum_c A_c(t)\right] \cdot (1 + \lambda(m - 1))\right)$ with $\lambda = 0.20$
+
+---
+
+## 5. DevSecOps & AWS EKS Pipeline
+
+Every commit passes automated testing, fairness regression, secret scanning, and container vulnerability scanning before touching AWS:
+
+```mermaid
+flowchart LR
+    Dev["Push / PR to main"] --> CI
+
+    subgraph CI["GitHub Actions: ci.yml"]
+        direction TB
+        Test["Pytest + Vitest + yamllint"]
+        Fair["34-Scenario Fairness Gate"]
+        Sec["Gitleaks Secret Scan"]
+        Build["Docker Buildx (6 Slim Non-Root Images)"]
+        Trivy["Trivy Scan (Fail on HIGH/CRITICAL)"]
+        Test --> Build
+        Fair --> Build
+        Sec --> Build
+        Build --> Trivy
+    end
+
+    Trivy -->|"Push on main"| GHCR["GitHub Container Registry (ghcr.io)"]
+
+    GHCR -->|"Manual workflow_dispatch"| Deploy
+
+    subgraph Deploy["GitHub Actions: deploy.yml (Zero Static Keys)"]
+        OIDC["AWS OIDC -> IAM Role"] --> CFN["CloudFormation\nbaseline.yaml + cluster.yaml (c7i-flex.large)"]
+        CFN --> EKS["Amazon EKS (custodian namespace)"]
+        EKS --> Edge["edge.yaml (HTTPS Endpoint)"]
+    end
+
+    Deploy -->|"After demo"| Tear["teardown.yml\nDeletes cluster & edge stacks"]
+```
+
+---
+
+## 6. Fairness Benchmark Results
+
+Custodian AI includes a 34-scenario fairness regression suite (`fairness/`) covering brief glances, network drops, siblings walking by, failing webcams, low light, neurodivergent movement patterns, and true violations:
+
+| Proctoring System | Innocent False Alarms (28 Scenarios) | Violations Caught (6 Scenarios) | Miss Rate |
+|---|---|---|---|
+| **Legacy Fixed-Threshold Baseline** | 25 / 28 (89.3%) | 6 / 6 (100.0%) | 0.0% |
+| **Custodian AI Adaptive Engine** | **0 / 28 (0.0%)** | **6 / 6 (100.0%)** | **0.0%** |
+| **Net Improvement** | **-89.3 percentage points false alarms** | **100% violation recall** | **0% misses** |
+
+---
+
+## 7. Quickstart (Run Locally in 5 Commands)
+
+Requires **Python 3.11+** and **Node 20+** (no Docker or AWS account required for local development):
 
 ```powershell
 # 1. Set up Python virtual environment and dependencies
@@ -30,7 +202,7 @@ python scripts/dev.py setup
 # 2. Seed demo accounts (student1, student2, faculty1) and Demo Exam
 python scripts/dev.py seed
 
-# 3. Run all unit and regression tests (66 passed: 59 backend + 7 frontend)
+# 3. Run unit and regression tests
 python scripts/dev.py test
 
 # 4. Run the 34-scenario fairness benchmark suite
@@ -39,127 +211,44 @@ python scripts/dev.py fairness
 # 5. Start all 5 microservices and the React web app
 python scripts/dev.py run
 ```
-*Tip: On Unix/macOS or with Windows `make.cmd`, you can also type `make setup`, `make seed`, `make test`, `make fairness`, and `make run`.*
 
-Open your browser to: **`http://127.0.0.1:5173/`**
+Open **`http://127.0.0.1:5173/`** in your browser. Press **`D`** on any exam screen to open the **Scenario Panel (DEMO MODE)** and replay scenarios in fast-forwarded virtual time.
 
-To stop all services cleanly:
+To stop all local services:
 ```powershell
 python scripts/dev.py stop
 ```
 
 ---
 
-## 3. How to Run the 10-Minute Live Demo
+## 8. Cloud Deployment & Observability
 
-A complete step-by-step walkthrough script with exact click paths and talking points is provided in [docs/DEMO_SCRIPT.md](file:///C:/Users/shiwa/Desktop/custodian-ai/docs/DEMO_SCRIPT.md).
-
-### Student Experience
-1. Navigate to `http://127.0.0.1:5173/`. Click **`[ student1 ]`** -> **Sign In**.
-2. Read the transparent **Privacy Consent Screen** -> Click **Agree**.
-3. Allow Camera & Microphone permissions -> View hardware status.
-4. Complete the **30-second personal baseline calibration** (learns student's neutral head pose $\mu, \sigma$).
-5. Enter the **12-question Demo Exam**. Observe the top status badge (`🟢 Monitoring Active · 5.0 fps`).
-6. Type a note in **"Submit an Explanation"** and check **"📜 My Evidence Record"** to see your transparent student diary.
-
-### Interactive Scenario Simulator (DEMO MODE)
-1. On any exam screen, press the **`D`** key (or click **"⚡ Scenario Panel (DEMO MODE)"**).
-2. Click scenario buttons to feed scripted events into the **real proctoring pipeline** in fast-forwarded virtual time:
-   - **Glance away 3s:** Risk remains 0.0 (grace window filters brief movement).
-   - **Brief network drop:** Investigator resolves `TECHNICAL` (0 penalty).
-   - **Sibling walks by:** Secondary face resolves `ORDINARY` (weight decays to 0).
-   - **Failing webcam (15x):** Camera clamps at 40.0; gate checklist blocks warning because only 1 channel contributed.
-   - **Phone + Notes Corroborated:** 2 channels cross into `WARNED`, then `ELEVATED` (+10 mins added), then `HELD` for human review.
-
-### Faculty Portal & Adjudication
-1. Sign out and sign in with the **`[ 👩‍🏫 Faculty ]`** tab (`faculty1`).
-2. Open the held session in the queue to inspect:
-   - Zero-dependency **pure SVG risk progression chart** with 45, 65, 80 threshold markers.
-   - **Bayesian Investigator reasoning audit** card.
-   - Student's own explanation alongside the video stub marker (`stub-clip-sess-...`).
-3. Select an adjudication determination (`Cleared`, `Warning Stands`, `Refer Onward`) and record comments.
-4. Click **"🖨️ View & Print Official Audit Report (HTML)"** to preview the printable, institutional decision document.
+1. **Deploy:** Trigger **Actions → Deploy** (`deploy.yml`) in GitHub. It authenticates via **AWS OIDC**, provisions the disposable EKS cluster (`infra/cluster.yaml` using Free-Tier–eligible `c7i-flex.large` nodes), deploys `k8s/01-data.yaml` through `k8s/04-monitoring.yaml`, and prints the live **HTTPS app URL** and **Grafana URL** (`/grafana/`) in the workflow summary.
+2. **Prometheus (internal):** Exposed internally as `ClusterIP` on port `9090`. To inspect raw Prometheus locally:
+   ```bash
+   kubectl -n custodian port-forward svc/prometheus 9090:9090
+   ```
+3. **Teardown (Cost Safety):** Always run **Actions → Teardown** (`teardown.yml`) after your demo so the EKS control plane and nodes stop billing.
 
 ---
 
-## 4. Architecture Diagram
+## 9. Repository Layout & Docs
 
-```mermaid
-flowchart TD
-    subgraph Browser ["Student Browser (web/) — Pure Client Edge"]
-        Camera["Webcam Feed"] --> MP["MediaPipe Face Landmarker (WASM)"]
-        Audio["Microphone"] --> WebAudio["Web Audio API (Volume RMS)"]
-        WindowEvents["Exam Window (Focus/Blur/Visibility)"]
-        
-        MP -->|Extracts 3D Pose & Gaze| Features["Feature Batcher (5 fps)\n{gaze, yaw, pitch, rms, blur}"]
-        WebAudio --> Features
-        WindowEvents --> Features
-        
-        Features -->|HTTP POST JSON (No Video!)| CaptureService
-    end
-
-    subgraph Backend ["Backend Microservices (services/) & Core Logic (core/)"]
-        CaptureService["1. capture-detect (:8001)\nBaseline Calibration & Anomaly Extraction"] -->|Observations| RiskService
-        
-        RiskService["2. risk-engine (:8002)\nExponential Decay Accumulator\nHalf-Life H=240s & Channel Caps K=40"]
-        
-        RiskService <-->|Escrow Suspicious Weight| InvestService["3. investigator (:8003)\nBayesian Agent (Ordinary/Tech/Deliberate)\nExpected Information Gain Probe Selection"]
-        
-        RiskService -->|Score & Contributing Channels| WarnService["4. warn-escalate (:8004)\nProcedural Gates (>=2 Channels)\n6s Hysteresis & Accusation-Free Notices"]
-        
-        WarnService -->|Record Decisions & Referrals| ReviewService["5. review-report (:8005)\nJWT Mock Auth, Exams API,\nFaculty Portal & HTML Reports"]
-    end
-
-    subgraph Ledger ["Append-Only Evidence Ledger (SQLite / PostgreSQL)"]
-        ReviewService <--> DB[("SQLite Database\n(custodian.db)\n12 Relational Tables")]
-        WarnService --> DB
-    end
-
-    subgraph Faculty ["Faculty Review Portal"]
-        ReviewService -->|Live Held Queue & SVG Risk Chart| FacultyUI["Faculty Portal (faculty1)\nAdjudication & 1-Click Printable Audit Report"]
-    end
+```text
+custodian-ai/
+├── .github/workflows/   # ci.yml, deploy.yml, teardown.yml, debug-stack.yml
+├── core/                # Core risk math, Bayesian investigator, procedural gates
+├── docs/                # DEMO_SCRIPT.md, STATUS.md
+├── fairness/            # 34-scenario fairness regression suite
+├── infra/               # CloudFormation: baseline.yaml, cluster.yaml, edge.yaml
+├── k8s/                 # Kubernetes manifests (data, services, web, monitoring)
+├── scripts/             # dev.py local runner & seed.py
+├── services/            # 5 FastAPI microservices (ports 8001-8005)
+├── shared/              # Shared Pydantic config, logging, metrics, models
+├── simulator/           # What-if policy simulator
+└── web/                 # React + TypeScript + MediaPipe WASM frontend
 ```
 
----
-
-## 5. Privacy-by-Design Architecture
-
-Custodian AI adheres strictly to **GDPR Article 5 Data Minimisation** and student privacy rights:
-
-1. **Edge-Only Computer Vision:** MediaPipe runs in client RAM via WebAssembly. Video frames are analyzed inside the browser and instantly discarded. Raw webcam video is **never streamed across the network**.
-2. **Audio Level Only:** Room sound is analyzed via the Web Audio API using root-mean-square (RMS) energy. Volume levels are transmitted as a scalar percentage ($0.0 - 1.0$). **Spoken words are never recorded, transcribed, or stored.**
-3. **No Keylogging or Screen Snooping:** The system monitors window focus and tab visibility only. It never reads student answers, keystroke cadences, clipboard contents, or background applications.
-4. **Evidence Stub Markers:** In Phase A, video segments are represented by lightweight metadata stub records (`stub-clip-sess-...`), avoiding continuous surveillance storage while maintaining human-in-the-loop reviewability.
-5. **Student Right-to-Explanation:** Students can inspect their own transparent event diary during the exam and append explanations directly into the append-only ledger.
-
----
-
-## 6. Fairness Regression Suite & Policy Simulator
-
-To mathematically prove fairness over legacy proctoring, Custodian AI includes an automated benchmark suite:
-
-```powershell
-# Run the 34-scenario fairness benchmark
-python scripts/dev.py fairness
-
-# Run the What-If Policy Simulator
-python scripts/dev.py simulate --grace-gaze 2.0
-python scripts/dev.py simulate --corroboration-lambda 0.35
-```
-
-### Empirical Results (Custodian AI vs Legacy Baseline)
-
-| Proctoring System | Innocent False Alarms (28 Scenarios) | Violations Caught (6 Scenarios) | Miss Rate |
-|---|---|---|---|
-| **Legacy Fixed-Threshold Baseline** | **25 / 28 (89.3%)** | 6 / 6 (100.0%) | 0.0% |
-| **Custodian AI Adaptive Engine** | **0 / 28 (0.0%)** | 6 / 6 (100.0%) | 0.0% |
-| **Empirical Improvement** | **-89.3 percentage points false alarms** | **100% security maintained** | **0% misses** |
-
----
-
-## 7. Project Documentation
-
-- [docs/DEMO_SCRIPT.md](file:///C:/Users/shiwa/Desktop/custodian-ai/docs/DEMO_SCRIPT.md): Complete 10-minute live demonstration rehearsal script.
-- [docs/STATUS.md](file:///C:/Users/shiwa/Desktop/custodian-ai/docs/STATUS.md): Submission-safe architecture status and gap analysis.
-- [AGENTS.md](file:///C:/Users/shiwa/Desktop/custodian-ai/AGENTS.md): Project constitution, mathematical formulas, and Phase B transition requirements.
-- [.agent-notes/](file:///C:/Users/shiwa/Desktop/custodian-ai/.agent-notes/): Complete study notes, viva questions, decisions, and conceptual analogies (git-ignored).
+- [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) — 10-minute live demonstration walkthrough script
+- [docs/STATUS.md](docs/STATUS.md) — Architecture status and submission notes
+- [AGENTS.md](AGENTS.md) — Project constitution, risk formulas, and engineering rules
